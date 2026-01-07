@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Jednokrokové rovnice</title>
+  <style>
+    :root { --pad: 14px; }
+    body {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      margin: 0; padding: 0;
+      background: #f6f7fb;
+      color: #111;
+    }
+    header {
+      background: #fff;
+      border-bottom: 1px solid #e6e8ef;
+      padding: 18px;
+    }
+    header h1 { margin: 0; font-size: 20px; }
+    main { max-width: 820px; margin: 0 auto; padding: 18px; }
+    .card {
+      background: #fff;
+      border: 1px solid #e6e8ef;
+      border-radius: 14px;
+      padding: 16px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.04);
+      margin-bottom: 14px;
+    }
+    .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+    label { font-size: 14px; }
+    select, input[type="number"], button {
+      font-size: 16px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid #cfd6ea;
+      background: #fff;
+    }
+    button {
+      cursor: pointer;
+      border: 1px solid #b9c3e6;
+      background: #f0f3ff;
+      transition: transform .03s ease;
+    }
+    button:active { transform: translateY(1px); }
+    .equation {
+      font-size: 34px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      margin: 8px 0 12px;
+      text-align: center;
+    }
+    .meta { font-size: 14px; color: #444; }
+    .pill {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid #e6e8ef;
+      background: #fafbff;
+      margin-right: 8px;
+    }
+    .feedback {
+      margin-top: 10px;
+      padding: 12px;
+      border-radius: 12px;
+      border: 1px dashed #cfd6ea;
+      background: #fbfcff;
+      min-height: 24px;
+      font-size: 16px;
+    }
+    .good { border-color: #7bd389; background: #f1fff4; }
+    .bad  { border-color: #ff9a9a; background: #fff1f1; }
+    .hint { font-size: 14px; color: #333; margin-top: 8px; }
+    .small { font-size: 13px; color: #666; }
+    .kbd {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      padding: 2px 6px;
+      border: 1px solid #d7dbeb;
+      border-bottom-width: 2px;
+      border-radius: 6px;
+      background: #fff;
+      margin: 0 2px;
+    }
+    footer { padding: 0 18px 18px; max-width: 820px; margin: 0 auto; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Jednokrokové rovnice (x)</h1>
+    <div class="small">Trénink rovnic typu <b>8 + x = 15</b>. Výsledky jsou vždy celá čísla.</div>
+  </header>
+
+  <main>
+    <div class="card">
+      <div class="row">
+        <label>Režim:
+          <select id="mode">
+            <option value="mix" selected>Mix (+, −, ×, ÷)</option>
+            <option value="add">Jen sčítání (a + x = b)</option>
+            <option value="sub1">Jen odčítání (x − a = b)</option>
+            <option value="sub2">Jen odčítání (a − x = b)</option>
+            <option value="mul">Jen násobení (a·x = b)</option>
+            <option value="div">Jen dělení (x ÷ a = b)</option>
+          </select>
+        </label>
+
+        <label>Rozsah x:
+          <select id="rangeX">
+            <option value="10">1–10</option>
+            <option value="20" selected>1–20</option>
+            <option value="50">1–50</option>
+            <option value="100">1–100</option>
+          </select>
+        </label>
+
+        <label>
+          <input id="nonNegative" type="checkbox" checked />
+          žádné záporné výsledky
+        </label>
+
+        <button id="newBtn">Nová rovnice</button>
+        <button id="resetBtn">Reset skóre</button>
+      </div>
+
+      <div style="margin-top:12px" class="meta">
+        <span class="pill">Správně: <b id="ok">0</b></span>
+        <span class="pill">Špatně: <b id="bad">0</b></span>
+        <span class="pill">Série: <b id="streak">0</b></span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="equation" id="eq">—</div>
+
+      <div class="row" style="justify-content:center;">
+        <label for="answer">x =</label>
+        <input id="answer" type="number" inputmode="numeric" step="1" style="width: 140px;" />
+        <button id="checkBtn">Zkontrolovat</button>
+        <button id="showBtn">Ukázat řešení</button>
+      </div>
+
+      <div id="feedback" class="feedback"></div>
+      <div id="hint" class="hint"></div>
+
+      <div class="small" style="margin-top:10px; text-align:center;">
+        Tip: stiskni <span class="kbd">Enter</span> pro kontrolu.
+      </div>
+    </div>
+  </main>
+
+  <footer class="small">
+    Pokud chceš, můžu přidat: časový limit, více neznámých (2x+3=…), ukládání výsledků, tisk pracovní listy (PDF).
+  </footer>
+
+  <script>
+    // --- Stav ---
+    let current = null;
+    let scoreOK = 0;
+    let scoreBad = 0;
+    let streak = 0;
+
+    const $ = (id) => document.getElementById(id);
+
+    function randint(min, max) {
+      return Math.floor(Math.random() * (max - min + 1)) + min;
+    }
+
+    function pickMode() {
+      const m = $("mode").value;
+      if (m !== "mix") return m;
+      const modes = ["add", "sub1", "sub2", "mul", "div"];
+      return modes[randint(0, modes.length - 1)];
+    }
+
+    function formatEq(obj) {
+      // obj: {mode, a, b, x, rhs, text}
+      return obj.text;
+    }
+
+    function makeEquation() {
+      const maxX = parseInt($("rangeX").value, 10);
+      const nonNeg = $("nonNegative").checked;
+
+      // Opakuj generování, dokud nevyrobíš "hezky" řešitelnou rovnici
+      for (let tries = 0; tries < 5000; tries++) {
+        const mode = pickMode();
+        let a, x, rhs, text, solution, hint;
+
+        x = randint(1, maxX);
+
+        if (mode === "add") {
+          // a + x = rhs
+          a = randint(0, maxX);
+          rhs = a + x;
+          solution = x;
+          text = `${a} + x = ${rhs}`;
+          hint = `Odečti ${a} od obou stran.`;
+        }
+
+        if (mode === "sub1") {
+          // x - a = rhs  => x = rhs + a
+          a = randint(0, maxX);
+          rhs = x - a;
+          solution = x;
+
+          // pokud nechceme záporné na pravé straně, tak to hlídej
+          if (nonNeg && rhs < 0) continue;
+
+          text = `x − ${a} = ${rhs}`;
+          hint = `Přičti ${a} k oběma stranám.`;
+        }
+
+        if (mode === "sub2") {
+          // a - x = rhs => x = a - rhs
+          // zvol a a rhs tak, aby x vyšel hezky a (případně) bez záporných
+          a = randint(0, maxX * 2);
+          rhs = a - x;
+          solution = x;
+
+          if (nonNeg && rhs < 0) continue;
+
+          text = `${a} − x = ${rhs}`;
+          hint = `Převeď x na druhou stranu (nebo odečti ${rhs} od ${a}).`;
+        }
+
+        if (mode === "mul") {
+          // a * x = rhs
+          a = randint(2, 12);
+          rhs = a * x;
+          solution = x;
+          text = `${a}·x = ${rhs}`;
+          hint = `Vyděl obě strany ${a}.`;
+        }
+
+        if (mode === "div") {
+          // x ÷ a = rhs  => x = rhs * a
+          a = randint(2, 12);
+          rhs = randint(1, Math.max(2, Math.floor(maxX / 2)));
+          solution = rhs * a;
+
+          // hlídej, aby solution bylo v rozumném rozsahu (ať není x mimo nastavený rozsah)
+          if (solution < 1 || solution > maxX) continue;
+
+          text = `x ÷ ${a} = ${rhs}`;
+          hint = `Vynásob obě strany ${a}.`;
+        }
+
+        // bezpečnostní pojistky
+        if (!Number.isInteger(solution)) continue;
+        if (solution < 0 && nonNeg) continue;
+
+        return { mode, a, rhs, solution, text, hint };
+      }
+
+      // fallback (nemělo by nastat)
+      return { text: "8 + x = 15", solution: 7, hint: "Odečti 8 od obou stran." };
+    }
+
+    function renderNew() {
+      current = makeEquation();
+      $("eq").textContent = formatEq(current);
+      $("feedback").textContent = "";
+      $("feedback").className = "feedback";
+      $("hint").textContent = "";
+      $("answer").value = "";
+      $("answer").focus();
+    }
+
+    function updateScore() {
+      $("ok").textContent = String(scoreOK);
+      $("bad").textContent = String(scoreBad);
+      $("streak").textContent = String(streak);
+    }
+
+    function checkAnswer(showSolution = false) {
+      if (!current) return;
+
+      const input = $("answer").value.trim();
+      const fb = $("feedback");
+      const hint = $("hint");
+
+      if (showSolution) {
+        fb.className = "feedback good";
+        fb.textContent = `Řešení: x = ${current.solution}`;
+        hint.textContent = `Nápověda: ${current.hint}`;
+        return;
+      }
+
+      if (input === "") {
+        fb.className = "feedback bad";
+        fb.textContent = "Napiš nějakou hodnotu pro x.";
+        hint.textContent = "";
+        return;
+      }
+
+      const ans = Number(input);
+      if (!Number.isFinite(ans) || !Number.isInteger(ans)) {
+        fb.className = "feedback bad";
+        fb.textContent = "Zadej celé číslo.";
+        hint.textContent = "";
+        return;
+      }
+
+      if (ans === current.solution) {
+        scoreOK++;
+        streak++;
+        fb.className = "feedback good";
+        fb.textContent = "Správně ✅";
+        hint.textContent = "";
+        updateScore();
+        // po chvíli další rovnice
+        setTimeout(renderNew, 550);
+      } else {
+        scoreBad++;
+        streak = 0;
+        fb.className = "feedback bad";
+        fb.textContent = `Špatně ❌ Zkus to znovu.`;
+        hint.textContent = `Nápověda: ${current.hint}`;
+        updateScore();
+        $("answer").focus();
+        $("answer").select();
+      }
+    }
+
+    // --- Ovládání ---
+    $("newBtn").addEventListener("click", renderNew);
+    $("checkBtn").addEventListener("click", () => checkAnswer(false));
+    $("showBtn").addEventListener("click", () => checkAnswer(true));
+
+    $("resetBtn").addEventListener("click", () => {
+      scoreOK = 0; scoreBad = 0; streak = 0;
+      updateScore();
+      renderNew();
+    });
+
+    $("mode").addEventListener("change", renderNew);
+    $("rangeX").addEventListener("change", renderNew);
+    $("nonNegative").addEventListener("change", renderNew);
+
+    $("answer").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") checkAnswer(false);
+    });
+
+    // start
+    updateScore();
+    renderNew();
+  </script>
+</body>
+</html>
